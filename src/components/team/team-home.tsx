@@ -9,7 +9,7 @@ import { Tip } from '@/components/tips';
 import { supabase } from '@/lib/supabase/client';
 import { addDays, daysBetween, money, sd, sum } from '@/lib/format';
 import { friendly, useTeam, type Gift, type Portal, type TeamReceipt, type TeamReq, type TeamTransfer } from './team-data';
-import { approvalRule, NewRequest, RECEIPT_RULE, RequestForm, TypeBadge } from './team-forms';
+import { approvalRule, EditRequestForm, NewRequest, RECEIPT_RULE, RequestForm, TypeBadge } from './team-forms';
 
 const ICON: Record<'eye' | 'rcpt' | 'redo', ReactNode> = {
   eye: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>,
@@ -231,7 +231,8 @@ export function RequestView({ id }: { id: string }) {
   else if (collecting) act = <button className="btn pri" onClick={saveReceipt} disabled={busy}>{busy ? 'Saving…' : 'Save Receipt'}</button>;
 
   return (
-    <Modal wide title={r.id + ' · ' + what(r)} foot={<><button className="btn" onClick={ui.close}>Close</button>{act}</>}>
+    <Modal wide title={r.id + ' · ' + what(r)} foot={<><span className="btnrow"><button className="btn" onClick={ui.close}>Close</button>
+      {r.can_edit ? <button className="btn" onClick={() => ui.open(<EditRequestForm r={r} />)} title="You can edit this until the board approves it">Edit</button> : null}</span>{act}</>}>
       <Kv k="Type"><TypeBadge type={r.type} /></Kv>
       <Kv k={pre ? 'Purpose' : 'Vendor'}>{what(r)}</Kv>
       <Kv k="Category">{r.category}</Kv>

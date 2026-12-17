@@ -68,8 +68,8 @@ export async function run({ db, as, fails, ok, B1, B2, B3, C }) {
 
   // The money rules: overspending the giving fund is blocked; only the Treasurer overrides, and it is logged.
   const over = (await bal(teamFund)) + 1;
-  await fails(B3, T, [teamFund, GEN, over, 'Season end', '2026-10-08', null], /Blocked/, 'transfer: overspend blocked');
-  await fails(B3, T, [teamFund, GEN, over, 'Season end', '2026-10-08', 'Board agreed'], /Only the Treasurer/, 'transfer: the bookkeeper cannot override');
+  await fails(B3, T, [teamFund, GEN, over, 'Season end', '2026-10-08', null], /short for this transfer.*To make it, the Treasurer can approve it anyway/, 'transfer: overspend blocked');
+  await fails(B3, T, [teamFund, GEN, over, 'Season end', '2026-10-08', 'Board agreed'], /the Treasurer can approve it anyway with a reason/, 'transfer: the bookkeeper cannot override');
   const tr2 = await one(B1, T, [teamFund, GEN, over, 'Season end', '2026-10-08', 'Board agreed']);
   const ov = (await db.query(`select count(*)::int n from public.money_overrides where record_id = $1 and action = 'fund_transfer'`, [tr2])).rows[0].n;
   ok(ov >= 1, 'the Treasurer overrides with a reason, logged against the transfer');

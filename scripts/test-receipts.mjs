@@ -100,9 +100,10 @@ ok(num((await req(r1)).amount) === 70.25, 'board removal lowers the total');
 
 // the total is never typed once receipts are listed
 await fails(B, `select public.request_save($1)`, [JSON.stringify({ id: r1, team_id: 'T-9255', type: 'Reimbursement', purpose: 'x', amount: 80 })],
-  /sum of its receipts/, 'board cannot type a different total over the receipts');
-await as(B, `select public.request_save($1)`, [JSON.stringify({ id: r1, team_id: 'T-9255', type: 'Reimbursement', purpose: 'Parts', amount: 70.25, vendor: 'AndyMark', zelle_contact: 'z' })]);
-ok((await req(r1)).purpose === 'Parts', 'board can still edit the description at the same total');
+  /sum of its receipts|Only the person who submitted/, 'board cannot type a different total over the receipts');
+// 0023: only the person who submitted it edits it; a reimbursement's total still follows its receipts
+await as(C, `select public.team_request_edit($1)`, [JSON.stringify({ id: r1, purpose: 'Parts', amount: 80, category: (await req(r1)).category, zelle_contact: 'z' })]);
+ok((await req(r1)).purpose === 'Parts' && num((await req(r1)).amount) === 70.25, 'the coach who submitted it can still edit the description at the same total');
 await fails(C, `update public.team_requests set amount = 1 where id = '${r1}'`, [], /permission denied/, 'team user cannot write requests');
 await fails(B, `update public.receipts set amount = 1 where id = '${(await live(r1))[0].id}'`, [], /permission denied/, 'board cannot edit a receipt in place');
 

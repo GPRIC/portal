@@ -69,7 +69,7 @@ ok((await q(`select public.request_approvals_needed($1) n`, [again]))[0].n === 1
 // ---------------------------------------------------------------- the receipt override and who may give it
 const typed = await one(B, `select public.request_save($1)`, [JSON.stringify({ team_id: 'T-9255', type: 'Reimbursement', purpose: 'Typed in', amount: 9, vendor: 'Shop',
   zelle_contact: 'New.Payee@example.org', requestor_name: 'Sample Director', requestor_email: 'someone@example.org' })]);
-await db.exec(`update public.team_requests set requestor_member_id = (select id from public.board_members where email = 'board@example.org') where id = '${typed}'`);
+await db.exec(`select set_config('gpric.via', 'admin', false); update public.team_requests set requestor_member_id = (select id from public.board_members where email = 'board@example.org') where id = '${typed}'; select set_config('gpric.via', '', false);`);
 await fails(B, `select public.request_receipt_override($1, 'Travelling')`, [typed], /another board member has to override/, 'the board member a request is filed for cannot override its receipt rule');
 await fails(C, `select public.request_receipt_override($1, 'Travelling')`, [typed], /not allowed for your role/, 'a team login cannot override');
 await as(T, `select public.approve_request($1)`, [typed]);

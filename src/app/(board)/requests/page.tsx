@@ -32,6 +32,18 @@ const TYPE_TIP: Record<RequestType, string> = {
 const UNPAID = ['Draft', 'Submitted', 'Board Vote', 'Approved'];
 const PAIDS = ['Paid', 'Reviewed', 'Closed', 'Receipts Due'];
 
+/** What someone other than the Treasurer is told when a money rule stops a payment: a short fund says so plainly and
+ *  says what to do (the same words spend_check uses, 0023). Other rules keep their wording. */
+function blockedText(calc: Calc, fundId: string, amount: number, warnings: string[]) {
+  const bal = calc.fundBalance(fundId);
+  if (amount > bal) {
+    const rest = warnings.slice(1);
+    return `${calc.fundName(fundId)} has ${money(bal, true)}, which is ${money(round2(amount - bal), true)} short for this request. `
+      + 'To pay it, the Treasurer can approve it anyway with a reason, or money can be added to the fund first.' + (rest.length ? ' ' + rest.join(' ') : '');
+  }
+  return 'Blocked: ' + warnings.join(' ') + ' Only the Treasurer can override.';
+}
+
 function TypeDot({ r, label = true }: { r: TeamRequest; label?: boolean }) {
   return <span className="rq-ty" title={TYPE_TIP[r.type]}><i style={{ background: TYPE_DOT[r.type] }} />{label ? r.type : null}</span>;
 }
@@ -248,6 +260,14 @@ function RequestView({ id }: { id: string }) {
   const [file, setFile] = useState<File | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Edit shows only to the person who submitted it, until it is approved (0023; the database enforces the same rule).
+  const [canEdit, setCanEdit] = useState(false);
+  const status = r?.status;
+  useEffect(() => {
+    let live = true;
+    supabase().rpc('request_can_edit', { p_request_id: id }).then(({ data }) => { if (live) setCanEdit(data === true); });
+    return () => { live = false; };
+  }, [id, status]);
   if (!r) return <Modal title="Request"><div className="full empty">This request was archived.</div></Modal>;
   const t = calc.team(r.team_id);
   const receipts = calc.receiptsFor(r.id);
@@ -317,7 +337,7 @@ function RequestView({ id }: { id: string }) {
   const review = async () => {
     let override: string | null = null;
     if (reviewWarn.length) {
-      if (!isTreasurer) { ui.toast('Blocked: ' + reviewWarn.join(' ') + ' Only the Treasurer can override.', true); return; }
+      if (!isTreasurer) { ui.toast(blockedText(calc, fundId!, r.amount, reviewWarn), true); return; }
       override = await ui.ask({ title: 'Override A Money Rule', body: <>{reviewWarn.map((x, i) => <div key={i}>{x}</div>)}</>, ok: 'Override And Post', label: 'Why this is allowed' });
       if (!override) return;
     } else {
@@ -369,7 +389,7 @@ function RequestView({ id }: { id: string }) {
       <span className="btnrow">
         <button className="btn" onClick={ui.close}>Close</button>{chips}
         {canArchive ? <button className="btn dan" onClick={del}>Archive</button> : null}
-        {!isD(r) && before ? <button className="btn" onClick={() => ui.open(<RequestForm id={r.id} />)}>Edit</button> : null}
+        {!isD(r) && canEdit ? <button className="btn" onClick={() => ui.open(<RequestForm id={r.id} />)}>Edit</button> : null}
       </span>
       <span className="btnrow">{acts}</span>
     </>}>
@@ -656,7 +676,7 @@ function PayForm({ id }: { id: string }) {
     if (secondDue) { ui.toast('This is the first payment to this Zelle, so a second board member has to approve it first.', true); return; }
     let override: string | null = null;
     if (w.length && t?.fund_id) {
-      if (!isTreasurer) { ui.toast('Blocked: ' + w.join(' ') + ' Only the Treasurer can override.', true); return; }
+      if (!isTreasurer) { ui.toast(blockedText(calc, t.fund_id, r.amount, w), true); return; }
       override = await ui.ask({ title: 'Override A Money Rule', body: <>{w.map((x, i) => <div key={i}>{x}</div>)}</>, ok: 'Override And Pay', label: 'Why this is allowed' });
       if (!override) return;
     }
@@ -779,6 +799,7 @@ function RequestForm({ id }: { id?: string }) {
       <Kv k="Requestor"><Txt value={f.requestor_name} onChange={(v) => set({ requestor_name: v })} placeholder="Coach or treasurer's name" /></Kv>
       <Kv k="Requestor Email"><Txt value={f.requestor_email} onChange={(v) => set({ requestor_email: v })} placeholder="Used to stop them approving their own request" /></Kv>
       <Kv k="Amount">{fixedTotal ? <><b>{money(old!.amount, true)}</b><span className="muted"> · the sum of its {rcs.length} {rcs.length === 1 ? 'receipt' : 'receipts'}; add or remove one on the request</span></>
+        : old && calc.approvalsFor(old.id).length ? <><b>{money(old.amount, true)}</b><span className="muted"> · fixed once a board member has approved it</span></>
         : <Amount value={f.amount} onChange={(v) => set({ amount: v })} />}</Kv>
       <Kv k="Category"><Select value={f.category} onChange={(v) => set({ category: v || REQUEST_CATEGORIES[0] })} options={REQUEST_CATEGORIES.map((c) => [c, c])} /></Kv>
       {R ? <>
@@ -795,7 +816,7 @@ function RequestForm({ id }: { id?: string }) {
         <Kv k="Needed By"><DateIn value={f.needed_by} onChange={(v) => set({ needed_by: v })} /></Kv>
       </>}
       <Kv k="Submitted"><DateIn value={f.submitted} onChange={(v) => set({ submitted: v })} /></Kv>
-      {old ? <Kv k="Status"><StBadge r={old} /><div className="muted" style={{ fontSize: 12 }}>Approving, declining, paying and closing set this. It is not edited by hand.</div></Kv> : null}
+      {old ? <Kv k="Status"><StBadge r={old} /><div className="muted" style={{ fontSize: 12 }}>Approving, declining, paying and closing set this. It is not edited by hand. You can edit this request until it is approved; then it is locked and any change means a new request.</div></Kv> : null}
       <Kv k="Board Notes"><Area value={f.notes} onChange={(v) => set({ notes: v })} /></Kv>
       {t ? <Kv k="Team Fund">{money(calc.fundBalance(t.fund_id))} balance · {money(calc.teamMoney(t).approvedUnpaid)} approved, not paid</Kv> : null}
       <Warnings list={warnings} />

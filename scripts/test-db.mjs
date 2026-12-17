@@ -98,7 +98,7 @@ const reqR = (await as(C, `select public.submit_team_request($1) id`, [JSON.stri
 ok((await db.query(`select count(*)::int n from public.receipts where request_id = $1`, [reqR])).rows[0].n === 1, 'reimbursement files its receipt');
 
 // Approvals: $800 needs 2, $42.50 needs 1. Requestor email blocks self-approval.
-await db.exec(`update public.team_requests set requestor_email = 'director1@gpric.net' where id = '${reqR}'`);
+await db.exec(`select set_config('gpric.via', 'admin', false); update public.team_requests set requestor_email = 'director1@gpric.net' where id = '${reqR}'; select set_config('gpric.via', '', false);`);
 await fails(B2, `select public.approve_request($1)`, [reqR], /You made this request/, 'requestor cannot approve own request');
 let a = (await as(B1, `select public.approve_request($1) a`, [reqP])).rows[0].a;
 ok(a.approvals === 1 && a.needed === 2 && a.status === 'Submitted', 'first of two approvals keeps it waiting');

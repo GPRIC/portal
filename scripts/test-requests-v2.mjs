@@ -266,8 +266,8 @@ ok((await req(hd)).status === 'Approved', 'a plain cancel rolls back to where it
 const big = Math.round(((await bal('F-9255')) + 1000) * 100) / 100;
 const hc = await one(O, `select public.direct_expense_file($1)`, [de({ purpose: 'Roll back probe C', invoices: [{ vendor: 'Sample Big Vendor', amount: big }] })]);
 ok(Array.isArray(hc.warnings) && hc.warnings.length > 0, 'filing an overspend warns');
-await fails(K, `select public.direct_expense_review($1)`, [hc.id], /Blocked: .*overspend/, 'review of an overspend on a team fund is blocked');
-await fails(K, `select public.direct_expense_review($1, 'because')`, [hc.id], /Only the Treasurer can override/, 'the bookkeeper cannot override');
+await fails(K, `select public.direct_expense_review($1)`, [hc.id], /short for this request/, 'review of an overspend on a team fund is blocked');
+await fails(K, `select public.direct_expense_review($1, 'because')`, [hc.id], /the Treasurer can approve it anyway with a reason/, 'the bookkeeper cannot override');
 await fails(B, `select public.direct_expense_review($1, 'because')`, [hc.id], /not allowed for your role/, 'a board member cannot review with an override');
 await fails(T, `select public.direct_expense_review($1)`, [hc.id], /not allowed for your role/, 'the Treasurer reviews only with an override reason');
 await as(T, `select public.direct_expense_review($1, 'Grant money arriving next week')`, [hc.id]);

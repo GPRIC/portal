@@ -253,9 +253,9 @@ section('1c. Overspend: warn at approval, block payment, Treasurer override logg
   ok(a1.status === 'Submitted' && a1.needed === 2 && a1.warnings.some((w) => /overspend/.test(w)), 'first of two approvals already warns of the overspend', a1.warnings[0]);
   const a2 = await one(B2, `select public.approve_request($1)`, [r]);
   ok(a2.status === 'Approved' && a2.warnings.some((w) => /Payment will be blocked/.test(w)), 'second approval approves, with the warning', a2.warnings[0]);
-  await fails(K, `select public.mark_request_paid($1, '2026-10-16', 'Check', '5010')`, [r], /Blocked: .*overspend/, 'payment is blocked');
-  await fails(K, `select public.mark_request_paid($1, '2026-10-16', 'Check', '5010', 'Board said ok')`, [r], /Only the Treasurer can override/, 'Anna cannot override');
-  await fails(T, `select public.mark_request_paid($1, '2026-10-16', 'Check', '5010', '  ')`, [r], /Blocked/, 'a blank override reason is not an override');
+  await fails(K, `select public.mark_request_paid($1, '2026-10-16', 'Check', '5010')`, [r], /short for this request\. To pay it, the Treasurer can approve it anyway with a reason, or money can be added to the fund first\./, 'payment is blocked');
+  await fails(K, `select public.mark_request_paid($1, '2026-10-16', 'Check', '5010', 'Board said ok')`, [r], /the Treasurer can approve it anyway with a reason/, 'Anna cannot override');
+  await fails(T, `select public.mark_request_paid($1, '2026-10-16', 'Check', '5010', '  ')`, [r], /short for this request/, 'a blank override reason is not an override');
   ok((await bal(TFUND)) === b0 && (await outRows(r)).length === 0, 'nothing posted by the blocked attempts', $(await bal(TFUND)));
   const n0 = (await q(`select count(*)::int n from public.money_overrides`))[0].n;
   await as(T, `select public.mark_request_paid($1, '2026-10-16', 'Check', '5010', 'Sponsor cheque arriving Monday')`, [r]);
@@ -289,7 +289,7 @@ section('2. Reimbursement with several receipts, locked at first approval');
   await fails(C, `select public.team_receipt_remove($1, 'x')`, [(await q(`select id from public.receipts where request_id = $1 and archived_at is null order by id limit 1`, [r]))[0].id], /no longer be removed/, 'locked: the team cannot remove one');
   await fails(B2, `select public.add_request_receipt($1, 'x', 1, null, null, null, null)`, [r], /receipts and total are fixed/, 'locked: the board cannot add one');
   await fails(K, `select public.receipt_archive($1, 'x')`, [(await q(`select id from public.receipts where request_id = $1 and archived_at is null order by id limit 1`, [r]))[0].id], /receipts and total are fixed/, 'locked: the board cannot remove one');
-  await fails(B2, `select public.request_save($1)`, [JSON.stringify({ id: r, team_id: TEAM, type: 'Reimbursement', purpose: 'x', amount: 600 })], /approvals; its amount cannot change|sum of its receipts/, 'locked: the total cannot be typed over');
+  await fails(B2, `select public.request_save($1)`, [JSON.stringify({ id: r, team_id: TEAM, type: 'Reimbursement', purpose: 'x', amount: 600 })], /approvals; its amount cannot change|sum of its receipts|Only the person who submitted/, 'locked: the total cannot be typed over');
   await fails(B, `select public.approve_request($1)`, [r], /already approved/, 'one approval per member');
   await as(B2, `select public.approve_request($1)`, [r]);
   const b0 = await bal(TFUND);
@@ -354,8 +354,8 @@ section('3. Direct expense filed by a board member');
   // the Treasurer reviews only to override a rule a team-fund expense breaks
   const big = await one(O, `select public.direct_expense_file($1)`, [de({ purpose: 'Big order', invoices: [{ vendor: 'Sample Big', amount: (await bal(TFUND)) / 100 + 50 }] })]);
   ok(big.warnings.some((w) => /overspend/.test(w)), 'filing an overspend warns', big.warnings[0]);
-  await fails(K, `select public.direct_expense_review($1)`, [big.id], /Blocked: .*overspend/, 'Anna’s review of the overspend is blocked');
-  await fails(K, `select public.direct_expense_review($1, 'ok')`, [big.id], /Only the Treasurer can override/, 'Anna cannot override');
+  await fails(K, `select public.direct_expense_review($1)`, [big.id], /short for this request/, 'Anna’s review of the overspend is blocked');
+  await fails(K, `select public.direct_expense_review($1, 'ok')`, [big.id], /the Treasurer can approve it anyway with a reason/, 'Anna cannot override');
   const b1 = await bal(TFUND);
   await as(T, `select public.direct_expense_review($1, 'Grant money arriving')`, [big.id]);
   const ov = await q(`select * from public.money_overrides where record_id = $1`, [big.id]);
@@ -372,11 +372,11 @@ section('3. Direct expense filed by a board member');
   const g0 = await bal('F-GEN');
   const gbig = await one(O, `select public.direct_expense_file($1)`, [de({ purpose: 'Probe: General overspend', charge_fund_id: 'F-GEN', pay_method: 'Debit Card', pay_ref: null,
     invoices: [{ vendor: 'Sample Vendor', amount: g0 / 100 + 500 }] })]);
-  await fails(K, `select public.ledger_add($1)`, [JSON.stringify({ date: '2026-10-27', dir: 'out', amount: g0 / 100 + 500, fund_id: 'F-GEN', category: 'Administration' })], /overspend/,
+  await fails(K, `select public.ledger_add($1)`, [JSON.stringify({ date: '2026-10-27', dir: 'out', amount: g0 / 100 + 500, fund_id: 'F-GEN', category: 'Administration' })], /short for this entry\. To record it/,
     'control: the same amount entered as a ledger entry is blocked as an overspend');
   let gerr = null;
   try { await as(K, `select public.direct_expense_review($1)`, [gbig.id]); } catch (e) { gerr = e.message; }
-  defect(!!gerr && /overspend/.test(gerr), 'a direct expense that overspends GPRIC General is blocked at review like any ledger entry', {
+  defect(!!gerr && /short for this request/.test(gerr), 'a direct expense that overspends GPRIC General is blocked at review like any ledger entry', {
     flow: 'Direct expense on GPRIC General',
     steps: `Officer files a direct expense on F-GEN for $500 more than its balance ($${$(g0)}); Anna runs direct_expense_review on it.`,
     expected: 'Review blocked with "Blocked: ... overspend" unless the Treasurer overrides (0006 comment: General "gets only the checks every ledger entry gets"; ledger_add blocks this amount).',
@@ -388,7 +388,7 @@ section('3. Direct expense filed by a board member');
   // P40 fix 1: the General overspend is blocked, posts nothing, and only the Treasurer's logged override posts it.
   ok((await bal('F-GEN')) === g0 && (await outRows(gbig.id)).length === 0 && (await req(gbig.id)).status === 'Submitted',
     'the blocked General review posted nothing and left it Submitted', $(await bal('F-GEN')));
-  await fails(K, `select public.direct_expense_review($1, 'Board said ok')`, [gbig.id], /Only the Treasurer can override/, 'Anna cannot override the General overspend');
+  await fails(K, `select public.direct_expense_review($1, 'Board said ok')`, [gbig.id], /the Treasurer can approve it anyway with a reason/, 'Anna cannot override the General overspend');
   await fails(T, `select public.direct_expense_review($1, '  ')`, [gbig.id], /not allowed for your role/, 'the Treasurer needs a reason to review it');
   ok((await q(`select count(*)::int n from public.money_overrides where record_id = $1`, [gbig.id]))[0].n === 0, 'the refused attempts logged no override');
   await as(T, `select public.direct_expense_review($1, 'Sponsor gift arriving this week')`, [gbig.id]);
@@ -412,7 +412,7 @@ section('3. Direct expense filed by a board member');
   await fails(O, `select public.direct_expense_file($1)`, [de({ charge_fund_id: giftf })], /GPRIC General or a team fund/, 'a direct expense cannot be charged to other restricted money');
   // a team fund's direct expense charged by another team is checked too (restricted to its own team): the team-fund rule stands
   const tw = await one(O, `select public.direct_expense_file($1)`, [de({ purpose: 'Team overspend probe', invoices: [{ vendor: 'Sample Big', amount: (await bal(TFUND)) / 100 + 1 }] })]);
-  await fails(K, `select public.direct_expense_review($1)`, [tw.id], /Blocked: .*overspend/, 'a team-fund direct expense that overspends is still blocked');
+  await fails(K, `select public.direct_expense_review($1)`, [tw.id], /short for this request/, 'a team-fund direct expense that overspends is still blocked');
   await as(B, `select public.request_cancel($1, 'Probe only')`, [tw.id]);
 }
 await books('direct expenses');
@@ -715,7 +715,7 @@ await books('month lock');
 // ================================================================ 8. CPA and team logins
 section('8. CPA reads, writes nothing, sees no contact fields');
 {
-  await db.exec(`update public.team_requests set requestor_email = 'coach@example.org', zelle_contact = 'coach@example.org' where team_id = '${TEAM}'`);
+  await db.exec(`select set_config('gpric.via', 'admin', false); update public.team_requests set requestor_email = 'coach@example.org', zelle_contact = 'coach@example.org' where team_id = '${TEAM}'; select set_config('gpric.via', '', false);`);
   const all = (await q(`select count(*)::int n from public.ledger`))[0].n;
   ok(Number(await one(CP, `select count(*) from public.ledger`)) === all, 'the CPA reads the whole ledger', `${all} rows`);
   ok(JSON.stringify(await one(CP, `select public.portal_totals()`)) === JSON.stringify(await one(T, `select public.portal_totals()`)), 'the CPA sees the Treasurer’s totals');

@@ -20,6 +20,8 @@ type Extra = {
   refund: { amount: number; date: string; reason: string } | null;
   reminder: { at: string; by: string | null; note: string | null } | null;
   missing: boolean;
+  /** 0023: the caller submitted it and it is not yet approved, so Edit shows. Zelle and ledger line come only then. */
+  can_edit: boolean; zelle_contact: string | null; team_ledger_ref: string | null;
 };
 /** A purchase the board paid directly from the team's own fund (its invoices are the team's receipts too). */
 export type TeamDirect = {
@@ -59,6 +61,7 @@ function extra(x: Raw, rid: string): Extra {
     refund: rf ? { amount: n(rf.amount), date: String(rf.date ?? ''), reason: String(rf.reason ?? '') } : null,
     reminder: rm ? { at: String(rm.at ?? ''), by: s(rm.by), note: s(rm.note) } : null,
     missing: x.missing === true,
+    can_edit: x.can_edit === true, zelle_contact: s(x.zelle_contact), team_ledger_ref: s(x.team_ledger_ref),
   };
 }
 

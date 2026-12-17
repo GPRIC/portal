@@ -50,8 +50,8 @@ export async function run({ db, as, fails, ok, B1, B2, B3, C, bs }) {
   const big = await one(B2, `select public.request_save($1)`, [JSON.stringify({ team_id: team, purpose: 'Big', amount: 300 })]);
   const ap = await one(B1, `select public.approve_request($1)`, [big]);
   ok(ap.warnings?.length > 0, 'approval warns when the fund cannot cover it: ' + ap.warnings?.[0]);
-  await fails(B3, `select public.mark_request_paid($1, current_date, 'Check', '9')`, [big], /Blocked: .*overspend/, 'payment blocked when it overspends');
-  await fails(B3, `select public.mark_request_paid($1, current_date, 'Check', '9', 'Board said ok')`, [big], /Only the Treasurer/, 'only the Treasurer overrides');
+  await fails(B3, `select public.mark_request_paid($1, current_date, 'Check', '9')`, [big], /short for this request\. To pay it/, 'payment blocked when it overspends');
+  await fails(B3, `select public.mark_request_paid($1, current_date, 'Check', '9', 'Board said ok')`, [big], /the Treasurer can approve it anyway with a reason/, 'only the Treasurer overrides');
   await as(B1, `select public.mark_request_paid($1, current_date, 'Check', '9', 'Sponsor cheque arriving Monday')`, [big]);
   const ov = (await db.query(`select rule, reason from public.money_overrides where record_id = $1`, [big])).rows;
   ok(ov.length === 1 && /overspend/.test(ov[0].rule) && ov[0].reason === 'Sponsor cheque arriving Monday', 'override logged with its reason');
@@ -67,7 +67,7 @@ export async function run({ db, as, fails, ok, B1, B2, B3, C, bs }) {
   await as(B1, `select public.ledger_add($1)`, [JSON.stringify({ date: '2026-10-06', dir: 'out', amount: 10, fund_id: lease, category: 'Space', override: 'Lease payment' })]);
   ok(true, 'Treasurer spends restricted money with a reason');
   await fails(B3, `select public.fund_save($1)`, [JSON.stringify({ id: lease, name: 'Lease Money', restricted: false })], /Only the Treasurer/, 'only the Treasurer changes a restriction');
-  await fails(B3, `select public.ledger_add($1)`, [JSON.stringify({ date: '2026-10-06', dir: 'out', amount: 999, fund_id: tiny, category: 'Space' })], /overspend/, 'ledger out blocked when it overspends');
+  await fails(B3, `select public.ledger_add($1)`, [JSON.stringify({ date: '2026-10-06', dir: 'out', amount: 999, fund_id: tiny, category: 'Space' })], /short for this entry/, 'ledger out blocked when it overspends');
   // Who a restricted fund belongs to is the Treasurer's to change.
   await fails(B3, `select public.team_save($1)`, [JSON.stringify({ id: team, name: 'Test Team', short: 'TT', fund_id: 'F-9255' })], /Only the Treasurer/, 'only the Treasurer points a team at another fund');
   await fails(B3, `select public.team_save($1)`, [JSON.stringify({ name: 'Other Team', short: 'OT', new_fund: false, fund_id: 'F-9255' })], /Only the Treasurer/, 'a new team cannot take another team’s fund');

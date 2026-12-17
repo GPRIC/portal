@@ -192,6 +192,86 @@ export function RequestForm({ type: type0, pre }: { type: ReqType; pre?: Prefill
   );
 }
 
+/** Edit a request you submitted, until the board approves it (0023). After approval it is locked; a change is a new
+ *  request. A reimbursement's total follows its receipts, so only its other details change here. */
+export function EditRequestForm({ r }: { r: TeamReq }) {
+  const ui = useUI();
+  const { p, reload } = useTeam();
+  const pre1 = r.type === 'Pre-Approval';
+  const [f, setF] = useState(() => ({
+    purpose: r.purpose || '', category: r.category || REQUEST_CATEGORIES[0], amount: String(r.amount), needed_by: r.needed_by || '',
+    pay_to: r.pay_to || PAY_TO[0], zelle: r.zelle_contact || p.me.zelle_contact || '', ledger: r.team_ledger_ref || '',
+  }));
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (x: Partial<typeof f>) => setF((o) => ({ ...o, ...x }));
+  const amountFixed = r.approvals > 0;
+
+  const save = async () => {
+    setErr(null);
+    const a = num(f.amount);
+    if (pre1) {
+      if (!(a > 0)) { setErr('Enter the amount.'); return; }
+      if (!f.purpose.trim()) { setErr('Say what the money is for.'); return; }
+    } else if (!f.zelle.trim()) { setErr('Add the Zelle contact to pay you.'); return; }
+    setBusy(true);
+    const body = pre1
+      ? { id: r.id, purpose: f.purpose.trim(), category: f.category, amount: amountFixed ? r.amount : a, needed_by: f.needed_by || null, pay_to: f.pay_to,
+          zelle_contact: f.pay_to === 'Me by Zelle' ? f.zelle.trim() || null : null }
+      : { id: r.id, purpose: f.purpose.trim() || r.purpose, category: f.category, zelle_contact: f.zelle.trim(), team_ledger_ref: f.ledger.trim() || null };
+    const { error } = await supabase().rpc('team_request_edit', { p: body });
+    setBusy(false);
+    if (error) { setErr(friendly(error.message)); return; }
+    ui.close();
+    ui.toast(r.id + ' saved');
+    await reload();
+  };
+
+  const category = <Kv k="Category"><Select value={f.category} onChange={(v) => set({ category: v || REQUEST_CATEGORIES[0] })} options={REQUEST_CATEGORIES.map((c) => [c, c])} /></Kv>;
+  return (
+    <Modal title={'Edit ' + r.id} foot={<>
+      <button className="btn" onClick={ui.close}>Cancel</button>
+      <button className="btn pri" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+    </>}>
+      <div className="full muted">You can edit this request until the board approves it. After that it is locked, and any change means a new request.</div>
+      <Kv k="Type"><TypeBadge type={r.type} /></Kv>
+      {pre1 ? (
+        <>
+          <KvI k="Purpose" tip="What the money is for, in a line the board can read at a glance.">
+            <Txt value={f.purpose} onChange={(v) => set({ purpose: v })} />
+          </KvI>
+          {category}
+          <KvI k="Amount" tip={approvalRule(p)}>
+            {amountFixed ? <><b>{money(r.amount, true)}</b><span className="muted"> · fixed once a board member has approved it</span></>
+              : <span style={{ display: 'inline-block', width: 160 }}><Amount value={f.amount} onChange={(v) => set({ amount: v })} /></span>}
+          </KvI>
+          <Kv k="Needed By"><span style={{ display: 'inline-block', width: 170 }}><DateIn value={f.needed_by} onChange={(v) => set({ needed_by: v })} /></span></Kv>
+          <Kv k="Pay To"><Select value={f.pay_to} onChange={(v) => set({ pay_to: v || PAY_TO[0] })}
+            options={PAY_TO.map((x) => [x, x === 'Me by Zelle' && p.me.zelle_contact ? 'Me by Zelle (' + p.me.zelle_contact + ')' : x])} /></Kv>
+          {f.pay_to === 'Me by Zelle' && !p.me.zelle_contact ? (
+            <Kv k="Zelle Contact"><Txt value={f.zelle} onChange={(v) => set({ zelle: v })} placeholder="Phone or email" /></Kv>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <Kv k="Vendor"><Txt value={f.purpose} onChange={(v) => set({ purpose: v })} /></Kv>
+          {category}
+          <KvI k="Total" tip="The total is the sum of your receipts. Add or remove a receipt on the request to change it.">
+            <b>{money(r.amount, true)}</b>
+          </KvI>
+          <KvI k="Zelle Contact" tip={p.me.zelle_contact ? 'From your profile. Change it under Profile.' : 'The phone number or email your Zelle account uses.'}>
+            {p.me.zelle_contact ? <span>{p.me.zelle_contact}</span> : <Txt value={f.zelle} onChange={(v) => set({ zelle: v })} placeholder="Phone or email" />}
+          </KvI>
+          <KvI k="Team Ledger" tip="Optional: the line in your team's own ledger, e.g. Line 8.">
+            <Txt value={f.ledger} onChange={(v) => set({ ledger: v })} placeholder="Optional" />
+          </KvI>
+        </>
+      )}
+      <Err msg={err} />
+    </Modal>
+  );
+}
+
 export function ProfileForm() {
   const ui = useUI();
   const { p, reload } = useTeam();
